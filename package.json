@@ -1,0 +1,21 @@
+{
+  "name": "fairgate",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FairGate — one human, one quota. A Self Agent ID gate for agent-paid APIs on Celo: Self decides who gets served, x402 settles the bill.",
+  "scripts": {
+    "start": "node src/server.js",
+    "demo:client": "node src/agent-client.js",
+    "register:8004": "node scripts/register-8004.js",
+    "register:self": "node scripts/register-self.js",
+    "check:agent": "node scripts/check-agent.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@celo/attribution-tags": "^0.7.0",
+    "@selfxyz/agent-sdk": "^0.3.1",
+    "express": "^4.21.2",
+    "viem": "^2.58.10"
+  }
+}
