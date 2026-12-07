@@ -1,7 +1,7 @@
 import {
   recoverTypedDataAddress, parseSignature, getAddress, isAddressEqual,
 } from "viem";
-import { config } from "./config.js";
+import { config, attributionCodes } from "./config.js";
 import { publicClient, taggedWalletClient, ERC20_ABI } from "./chain.js";
 
 /**
@@ -55,7 +55,7 @@ export function paymentRequiredBody(resourceUrl, description) {
         extra: { name: config.usdtDomainName, version: config.usdtDomainVersion },
       },
     ],
-    extensions: { "builder-code": config.attributionCode },
+    extensions: { "builder-code": attributionCodes()[0] },
   };
 }
 

@@ -44,3 +44,10 @@
 - gas 兜底：register-8004 在 CELO 为零时走 USDT feeCurrency 适配器（0x0E2A…6f72）；此路径未实测（等注资后首跑验证），列为残余风险。
 - x402 头兼容：PAYMENT-SIGNATURE 与 X-PAYMENT 双收、payload 有无 accepted 回显都可解析。✓
 - 结论：改无可改（代码层）。剩余全部是外部步骤：号主扫码（12:52 前）、钱包注资、GitHub 建仓推送、loops.house 提交表单——均已备好确切参数，见回报。
+
+## 第 2 轮补记 · 与 work1 核查文件交叉核对（2026-12-07 12:34 CST，当时记）
+
+- 读到共享 VERIFICATION.md（work1 线 12:20 落盘）：① 我方尚未在 loops.house 注册，tag 由 Loops 注册时分配；② 水龙头定额 CELO 0.25 / USDT 0.10 一次。
+- 实证打脸第 0 轮假设：Nonce 公布 tag celo_7984a43413af，而 sha256("rohitamalraj/nonce") 前 12 位 = aac9d21043ce ≠ 其 tag → 分配码不是 repo 派生，我方 celo_9c664e72cc2b 不能当官方码用。
+- 已修：config 新增 LOOPS_ATTRIBUTION_CODE 开关，attributionCodes() 返回 [分配码, 自派生码]，chain.js 的 withAttribution 与 x402 的 builder-code 扩展都改走该函数；README 同步改口径。本作至今未发任何链上交易（全是读操作），无已污染记录；ERC-8004 注册与演示必须等注册拿到分配码后才发。
+- 注资口径按定额修正：agent 领 CELO 0.25（gas）+ USDT 0.10（=10 次付费调用，够演示）；service 领 CELO 0.25（结算 gas）。

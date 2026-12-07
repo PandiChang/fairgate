@@ -2,7 +2,7 @@ import { createPublicClient, createWalletClient, http } from "viem";
 import { celo } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
 import { withAttribution } from "@celo/attribution-tags";
-import { config } from "./config.js";
+import { config, attributionCodes } from "./config.js";
 
 export const publicClient = createPublicClient({
   chain: celo,
@@ -16,7 +16,7 @@ export function taggedWalletClient(privateKey) {
     account,
     chain: celo,
     transport: http(config.rpcUrl),
-  }).extend(withAttribution(config.attributionCode));
+  }).extend(withAttribution(attributionCodes()));
   return { client, account };
 }
 

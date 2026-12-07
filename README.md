@@ -35,7 +35,7 @@ agent ──Self-signed request──▶ FairGate gate ──▶ brief API
 - **Served / limited / paid, decided by Self.** No valid Self Agent ID proof → `401`, never served. Verified → free quota. Quota out → pay per call. That is the track's sentence, implemented literally.
 - **Per human, not per wallet.** The quota ledger is keyed by the Self **nullifier** from the verified proof. A second agent key registered by the same person finds the pool already drained — the sybil move that breaks every other free tier does nothing here. (Demo step 5 below proves it.)
 - **x402 settlement.** Paid calls use the x402 `exact` scheme: the agent signs an EIP-3009 `transferWithAuthorization` for USDT; FairGate verifies the typed-data signature and every field against the chain, then settles it on Celo mainnet and answers with a `PAYMENT-RESPONSE` receipt. Settlement is performed by the service itself (the same on-chain mechanism the hosted Celo facilitator runs; if an `X402_API_KEY` is provided the code path can be pointed at `api.x402.celo.org` instead).
-- **Attribution.** Every transaction FairGate's wallets send carries the ERC-8021 attribution suffix for this app, code **`celo_9c664e72cc2b`** (`codeFromRepo("pandichang/fairgate")`, asserted in tests). Per the event FAQ, x402 settlements are attributed via the registered PayTo address instead.
+- **Attribution.** Every transaction FairGate's wallets send carries an ERC-8021 attribution suffix. It holds two codes: the code **Loops House assigns at project registration** (the one the leaderboard credits — set via `LOOPS_ATTRIBUTION_CODE` as soon as registration returns it) and our self-derived app code **`celo_9c664e72cc2b`** (`codeFromRepo("pandichang/fairgate")`). Per the event FAQ, x402 settlements are attributed via the registered PayTo address instead.
 
 ## On-chain anchors (Celo mainnet, chain 42220)
 
@@ -48,7 +48,7 @@ agent ──Self-signed request──▶ FairGate gate ──▶ brief API
 | Buyer agent wallet | `0x415F1CD8Bc41A44ccE91E6205F1452FACC43110c` |
 | Buyer agent ERC-8004 ID | *(filled after registration — see `data/identity.json`)* |
 | Buyer agent Self Agent ID | *(filled after registration — see `.keys/registration-result.json` summary in the demo log)* |
-| Attribution code | `celo_9c664e72cc2b` |
+| Attribution codes | `celo_9c664e72cc2b` (self-derived app code) + the Loops-assigned code, added via `LOOPS_ATTRIBUTION_CODE` at registration |
 
 ## Run it
 

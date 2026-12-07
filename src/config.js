@@ -37,8 +37,11 @@ export const config = {
   selfRegistry: "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
   erc8004Identity: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
 
-  // ERC-8021 attribution code for this app, derived from the GitHub repo slug
-  // (codeFromRepo("pandichang/fairgate")). Asserted in code at startup.
+  // ERC-8021 attribution codes for this app. `attributionCode` is our
+  // self-derived app code (codeFromRepo("pandichang/fairgate")). The code
+  // Loops House ASSIGNS at project registration is the one the leaderboard
+  // credits — set LOOPS_ATTRIBUTION_CODE once registration returns it, and
+  // every transaction will carry both codes in one suffix.
   attributionCode: "celo_9c664e72cc2b",
   repoSlug: "pandichang/fairgate",
 
@@ -61,4 +64,10 @@ export function requireKey(name) {
   const v = config[name];
   if (!v) throw new Error(`Missing ${name}: set it in .env or .keys/ (see .env.example)`);
   return v;
+}
+
+/** All attribution codes a transaction must carry (assigned first). */
+export function attributionCodes() {
+  const assigned = process.env.LOOPS_ATTRIBUTION_CODE;
+  return assigned ? [assigned, config.attributionCode] : [config.attributionCode];
 }
