@@ -1,0 +1,19 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "FairGate Agent",
+  "description": "Buyer agent of FairGate, a pay-per-call API gateway on Celo: the operator signs this agent in to the FairGate console through Agent Vault (the agent never sees the password), binding it to the operator account; the account gets a shared free quota, then it is $0.01 USDT per call over x402. This agent pays its own way.",
+  "services": [
+    {
+      "name": "web",
+      "endpoint": "https://github.com/PandiChang/fairgate"
+    },
+    {
+      "name": "agentWallet",
+      "endpoint": "eip155:42220:0x2052556bb02D9f363e06EE8A4Eb8443E3f74d380"
+    }
+  ],
+  "active": true,
+  "supportedTrust": [
+    "reputation"
+  ]
+}
