@@ -51,3 +51,10 @@
 - 实证打脸第 0 轮假设：Nonce 公布 tag celo_7984a43413af，而 sha256("rohitamalraj/nonce") 前 12 位 = aac9d21043ce ≠ 其 tag → 分配码不是 repo 派生，我方 celo_9c664e72cc2b 不能当官方码用。
 - 已修：config 新增 LOOPS_ATTRIBUTION_CODE 开关，attributionCodes() 返回 [分配码, 自派生码]，chain.js 的 withAttribution 与 x402 的 builder-code 扩展都改走该函数；README 同步改口径。本作至今未发任何链上交易（全是读操作），无已污染记录；ERC-8004 注册与演示必须等注册拿到分配码后才发。
 - 注资口径按定额修正：agent 领 CELO 0.25（gas）+ USDT 0.10（=10 次付费调用，够演示）；service 领 CELO 0.25（结算 gas）。
+
+## 同步 · 分配码到手（2026-12-07 12:26 CST，当时记）
+
+- 主会话同步：loops.house 注册已完成（12:23），我方分配码 = celo_3ad97156523a；领奖地址已登记 0x00f66c…8888（只填地址未连钱包）。
+- 已写入 work2/.env 的 LOOPS_ATTRIBUTION_CODE，实测 attributionCodes() = [celo_3ad97156523a, celo_9c664e72cc2b]，toDataSuffix 后缀解码双码齐全、分配码在首位。✓
+- 水龙头口径变更：两池须连钱包领、无填地址入口 → 并入号主欧易签名批次（活动钱包 0x111111…fefa 先领），我方两钱包靠该钱包转账注资，转账单已列入回报的同批清单（金额按两队共享 0.25 CELO / 0.10 USDT 定额压到最低需求）。
+- Self 注册：截至 12:26 未完成（号主未扫码），后台轮询在跑，会话 12:52 过期。
