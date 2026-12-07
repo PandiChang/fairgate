@@ -109,12 +109,14 @@ export async function verifyPayment(payload) {
   return { ok: true, from, authorization: { from, to, value, validAfter, validBefore, nonce }, signature };
 }
 
+const USDT_FEE_ADAPTER = "0x0E2A3e05bc9A16F5292A6170456A710cb89C6f72"; // 18-dec fee adapter for USDT on Celo
+
 /** Settle a verified payment on-chain. Returns the transaction hash. */
 export async function settlePayment({ authorization, signature }) {
   const { client } = _service ?? taggedWalletClient(config.servicePrivateKey);
   _service = _service ?? { client, account: client.account };
   const { v, r, s } = parseSignature(signature);
-  const hash = await client.writeContract({
+  const call = {
     address: getAddress(config.usdt),
     abi: ERC20_ABI,
     functionName: "transferWithAuthorization",
@@ -123,6 +125,41 @@ export async function settlePayment({ authorization, signature }) {
       authorization.validAfter, authorization.validBefore, authorization.nonce,
       Number(v), r, s,
     ],
+  };
+  // Gas: CELO when the service holds enough. Otherwise Celo fee abstraction
+  // pays the fee in USDT via its adapter (same fallback register-8004 uses).
+  // With feeCurrency set, the fee fields are denominated in the FEE currency:
+  // the caps below convert the CELO gas price at a CELO/USDT reference rate
+  // (CELO_USDT_RATE, ~the spot price) with headroom — the adapter charges
+  // the oracle-converted base fee, the cap only bounds it. Passing
+  // CELO-denominated prices here overstates the fee ~20x and the adapter
+  // rejects the transaction ("gas required exceeds allowance").
+  const { encodeFunctionData } = await import("viem");
+  const data = encodeFunctionData({ abi: ERC20_ABI, functionName: "transferWithAuthorization", args: call.args });
+  const celoBal = await publicClient.getBalance({ address: client.account.address });
+  const celoGasPrice = await publicClient.getGasPrice();
+  const plainEst = BigInt(await publicClient.request({
+    method: "eth_estimateGas",
+    params: [{ from: client.account.address, to: getAddress(config.usdt), data }],
+  }));
+  if (celoBal > (plainEst * celoGasPrice * 12n) / 10n) {
+    const hash = await client.writeContract(call);
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") throw new Error(`settlement reverted: ${hash}`);
+    return hash;
+  }
+  const gasEst = BigInt(await publicClient.request({
+    method: "eth_estimateGas",
+    params: [{ from: client.account.address, to: getAddress(config.usdt), data, feeCurrency: USDT_FEE_ADAPTER }],
+  }));
+  const rate = Number(process.env.CELO_USDT_RATE || 0.05); // USDT per CELO, spot reference
+  const maxFeePerGas = BigInt(Math.ceil(Number(celoGasPrice) * rate * 1.5));
+  const hash = await client.writeContract({
+    ...call,
+    feeCurrency: getAddress(USDT_FEE_ADAPTER),
+    gas: (gasEst * 115n) / 100n,
+    maxFeePerGas,
+    maxPriorityFeePerGas: 200000000n,
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`settlement reverted: ${hash}`);

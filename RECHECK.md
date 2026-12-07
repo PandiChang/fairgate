@@ -106,3 +106,29 @@ Track 4（Altana）顺带核（一句话）：docs.altana.network 公开、TypeS
 - vault.js 的工具参数形状按官方 tool reference 写成，**真托管 MCP 的实跑未做**（缺 OAuth token，属顶层浏览器步骤）；首跑若某工具参数对不上，按报错微调客户端即可，准入/配额/支付三段与 vault 解耦、不受影响。
 - 控制台为演示级静态页：配对 secret 在构建页内（live 值只在 gitignore 的构建产物里），生产应把派生放服务端——README 已如实标注。
 - ERC-8004 注册、vault 真登录、x402 真结算三件链上/外部实证待注资与顶层步骤齐后跑，证据回填本文件。
+
+## 第 6 轮 · 链上实跑（2026-12-07 13:50–14:40 CST，当时记）
+
+注资复查（开跑时链上实测）：agent 0x205255…d380 = CELO 0.02 + USDT 0.03 ✓；service 0x56B27c…8359 开跑时 CELO 0（另有 USDT 0.03），约 13:56 复查 CELO 0.03 已到账 ✓。
+
+**ERC-8004 注册（agentId = 10320）**
+- 原 register-8004.js 的 data: URI 路线走不通：实测 gasPrice ≈ 202.5 gwei（baseFee 200 gwei），data URI 注册估算 ≈ 0.19 CELO，work1 同日实付 0.2126 CELO（915,316 gas）——注资口径（按旧便宜 gas 估的 CELO 0.02）根本不够。改法：agentURI 用托管 URL（仓内 agent-registration.json 的 raw 地址，86 字符），估算降到 203,605 gas；注册后把 agentId 写回该文件并推仓（内容演进、链上 URI 不变，免掉第二笔 setAgentURI）。
+- 资金编排：service 转 CELO 0.0242 给 agent（tx 0xb77904745d1f9fe457c52ac9f6bd7f717327b05681c44ca67de24b09ca441425，带 tag ✓）；agent 以 gas 上限 210,000、maxFee 208 gwei 注册成功（tx 0xe39868e1ad3c995dcc3c55d5e0e685b7ea152c6095ab6290272f750d1a9aac94，实耗 201,686 gas @202.5 gwei = 0.0408 CELO，calldata 带 tag ✓）；ownerOf(10320) = agent 本人、tokenURI = 托管文件地址，链上复核 ✓。一次性脚本在 data/fund-and-register.mjs（gitignore 区）。
+
+**Agent Vault 真登录：阻塞在 OAuth（本轮最大发现）**
+- 托管 MCP（mcp.agentvault.io）只认 OAuth 访问令牌：拿 .env 的 dashboard API key 作 Bearer 实测 **401 invalid_token**；其授权服务器（auth.agentvault.io）元数据证实走 OAuth（authorization_code / device_code / token-exchange / refresh_token）。
+- token-exchange 兑换尝试：动态注册客户端可成（须带 redirect_uris，否则 invalid_client_metadata），但兑换回 **400 unauthorized_client**（该 grant 不对第三方客户端开放）——此路不通。
+- device_code 流程已发起并备好续跑件：验证码 LMJX-MJNZ、批准页 https://auth.agentvault.io/device?user_code=LMJX-MJNZ、**2026-12-07 14:07:35 CST 过期**（过期后跑 data/vault-device-start.mjs 重新生成）；状态存 .keys/device-flow.json，用户批准后跑 data/vault-device-poll.mjs 取令牌、写入 AGENTVAULT_ACCESS_TOKEN 再重跑客户端即可补完 vault 传输层实证。**此步须用户本人在浏览器批准，属顶层步骤。**
+- 本轮配对改走代码内置的「操作员通道」（PAIRING_CODE，控制台登录后读码的同码机制）完成绑定（14:02 bound → chenwei），传输层差异如实记于此与 FIELDS 证据节，不冒充 MCP 已跑通。
+- 附带发现：本机 Node fetch 直连 mcp.agentvault.io 曾挂死 300s（undici 未走代理时）；NODE_USE_ENV_PROXY 已在环境内，curl/显式设置均可达——客户端再跑时留意。
+
+**x402 真结算（两笔成功，调试三轮）**
+- 首跑失败 `gas required exceeds allowance (2793)`：根因 = 费用计价单位错位。service 残余 CELO ≈0.0014 且旧阈值（>0.001 CELO）误选 CELO 分支；而 feeCurrency 分支里 viem 按 CELO 计价填 maxFeePerGas，适配器按 USDT 计价解读后要求 ≈0.0348 USDT > 余额 0.03 被拒。
+- 关键实测：CELO 价格三源一致 ≈ **$0.0495**（CoinGecko / Coinbase / Kraken）——不是旧印象的 $0.6；feeCurrency 版 estimateGas = 171,913（普通版 85,319）。
+- 修复（src/x402.js settlePayment）：① 分支选择改为按「余额 vs 估算成本×1.2」判定，不用固定阈值；② feeCurrency 分支先用带 feeCurrency 的 eth_estimateGas 估 gas，再把 CELO gasPrice 按 CELO_USDT_RATE（现货参考，默认 0.05）×1.5 换算成 USDT 计价的 maxFeePerGas。npm test 10/10 仍过。
+- 正式实跑（服务重启+当日配额清零后一轮完整记录）：whoami bound ✓ → 免费 3 笔（剩余 2→1→0）→ 第 4、5 笔 402 → 各付 $0.01 USDT，结算成功 HTTP 200 + PAYMENT-RESPONSE：tx 0x530fc70473d738405640aead9a151e4ae35e47159395043de01ef8f0a624908d、0x1774072436c0f20d715dacef5c3795f10d731fa88f2eb1309f211252a9982a3b。链上复核：两笔 status success、feeCurrency = USDT 适配器（0x0E2A…6f72）、gasUsed ≈156,911/笔、calldata 带分配 tag ✓；余额对账：agent USDT 0.03→0.01（恰付 2×0.01）、service USDT 0.03→0.046903（收 0.02 付款、两笔结算费共 ≈0.0031 USDT）；quota.json：freeUsed 3、paidCount 2 ✓。
+
+残余风险（如实记）：
+- vault 传输层实证仍缺（OAuth 批准待用户；批准后按上面续跑件一键补跑，届时 FIELDS 证据节的 transport note 须同步改写）。
+- settlePayment 的 CELO_USDT_RATE 是现货参考价常量（带 1.5 倍上限余量，实扣由适配器按预言机价执行）；生产应改读链上预言机，README/代码注释已标注口径。
+- FIELDS 的 Track 2 DETAILS 主文案仍按「vault MCP 已跑通」口吻写成，与本轮实况（配对走操作员通道、MCP 待批准）有出入，提交前须由主会话定夺改写或等批准补跑后再交。
