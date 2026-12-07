@@ -27,9 +27,10 @@ function registrationFile(agentId) {
     type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
     name: "FairGate Agent",
     description:
-      "Buyer agent of FairGate, an API gate where Self Agent ID decides who gets served: " +
-      "a per-human free quota keyed by the Self nullifier, then $0.01 USDT per call over x402 on Celo. " +
-      "This agent is backed by a verified human (Self Agent ID) and pays its own way.",
+      "Buyer agent of FairGate, a pay-per-call API gateway on Celo: the operator signs this agent in " +
+      "to the FairGate console through Agent Vault (the agent never sees the password), binding it to " +
+      "the operator account; the account gets a shared free quota, then it is $0.01 USDT per call over x402. " +
+      "This agent pays its own way.",
     services: [
       { name: "web", endpoint: "https://github.com/PandiChang/fairgate" },
       { name: "agentWallet", endpoint: `eip155:42220:${agentAddress}` },

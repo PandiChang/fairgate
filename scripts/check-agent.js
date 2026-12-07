@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatEther, getAddress } from "viem";
-import { SelfAgent } from "@selfxyz/agent-sdk";
 import { privateKeyToAccount } from "viem/accounts";
 import { config } from "../src/config.js";
 import { publicClient, ERC20_ABI, ERC8004_IDENTITY_ABI } from "../src/chain.js";
+import { accountForAgent, agentsForAccount, ACCOUNTS } from "../src/pairing.js";
 
 async function balances(label, address) {
   const [celo, usdt] = await Promise.all([
@@ -19,10 +19,15 @@ if (config.servicePrivateKey) {
 }
 for (const [label, key] of [["Agent", config.agentPrivateKey], ["Agent2", config.agent2PrivateKey]]) {
   if (!key) continue;
-  const agent = new SelfAgent({ privateKey: key, network: "mainnet" });
-  await balances(`${label}:`, agent.address);
-  const info = await agent.getInfo().catch((e) => ({ error: String(e.message || e) }));
-  console.log(`${label} Self info:`, JSON.stringify(info, (k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+  const address = privateKeyToAccount(key).address;
+  await balances(`${label}:`, address);
+  const account = accountForAgent(address);
+  console.log(`${label} binding:`, account ? `bound to account "${account.id}"` : "not bound (pair via the console + Agent Vault sign-in)");
+}
+
+for (const account of ACCOUNTS) {
+  const agents = agentsForAccount(account.id);
+  if (agents.length) console.log(`Account ${account.id}: ${agents.length} bound agent(s): ${agents.join(", ")}`);
 }
 
 const idPath = join(config.root, "data", "identity.json");

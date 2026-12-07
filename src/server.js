@@ -4,56 +4,98 @@ import { join } from "node:path";
 import { formatUnits, getAddress } from "viem";
 import { config } from "./config.js";
 import { publicClient, ERC20_ABI } from "./chain.js";
-import { selfAuth, quotaOrPay } from "./gate.js";
+import { agentAuth, boundAgentAuth, quotaOrPay } from "./gate.js";
+import { bindAgent, accountForAgent, agentsForAccount } from "./pairing.js";
 import { serviceAddress } from "./x402.js";
 
 const app = express();
-
-// The Self signature covers the exact body bytes — keep them around.
-app.use(
-  express.json({
-    verify: (req, _res, buf) => { req.rawBody = buf; },
-  }),
-);
+app.use(express.json());
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
 app.get("/", (_req, res) => {
   res.json({
     name: "FairGate",
-    tagline: "One human, one quota.",
+    tagline: "One account, one quota — sign in through the vault, pay per call.",
     what:
-      "An API gate for the agent economy: Self Agent ID decides which agents get served, " +
-      "how much they get for free, and when they start paying — per verified human, not per wallet.",
+      "A pay-per-call API gateway for the agent economy. Buyer agents sign in to the operator " +
+      "console through Agent Vault — they fill the login form with mock tokens and never see the " +
+      "password — which binds their ERC-8004 identity to the operator's account. The account, not " +
+      "the key, carries the free quota; past it, every call is $0.01 USDT over x402 on Celo mainnet, " +
+      "settled to the service's vault wallet.",
     policy: {
-      whoGetsServed: "Only agents whose Self Agent ID proof is verified and fresh on Celo mainnet, with a human aged 18+ behind them.",
-      freeQuota: `${config.freeQuotaPerHumanPerDay} free calls per human per day (keyed by Self nullifier, shared across all of that human's agent keys)`,
+      whoGetsServed:
+        "Agents signed with their ERC-8004 key AND bound to an operator account via the Agent Vault console sign-in.",
+      freeQuota: `${config.freeQuotaPerAccountPerDay} free calls per operator account per day (shared across every agent key bound to the account)`,
       afterQuota: `$${Number(config.priceUsdtBaseUnits) / 1e6} USDT per call via x402 (EIP-3009, Celo mainnet)`,
       payTo: serviceAddress(),
-      selfRegistry: config.selfRegistry,
-      attributionCode: config.attributionCode,
+      console: config.consoleUrl,
+      attributionCodes: [process.env.LOOPS_ATTRIBUTION_CODE, config.attributionCode].filter(Boolean),
     },
-    endpoints: { brief: "GET /api/v1/brief (Self-signed, gated)", policy: "GET /api/v1/policy" },
+    endpoints: {
+      brief: "GET /api/v1/brief (signed + bound, gated)",
+      pair: "POST /api/v1/pair (signed; body { code } from the console dashboard)",
+      whoami: "GET /api/v1/whoami (signed)",
+      policy: "GET /api/v1/policy",
+      console: "GET /console (the operator console website)",
+    },
   });
 });
 
 app.get("/api/v1/policy", (_req, res) => {
   res.json({
-    freeQuotaPerHumanPerDay: config.freeQuotaPerHumanPerDay,
+    freeQuotaPerAccountPerDay: config.freeQuotaPerAccountPerDay,
     priceUsdt: Number(config.priceUsdtBaseUnits) / 1e6,
     asset: getAddress(config.usdt),
     network: config.network,
     payTo: serviceAddress(),
-    selfRegistry: config.selfRegistry,
-    minAge: config.minAge,
+    consoleUrl: config.consoleUrl,
+    signInVia: "Agent Vault (agentvault.io) — mock tokens in, real password never leaves the vault",
   });
+});
+
+// The operator console: a plain website with a login form. Buyer agents
+// reach it through the Agent Vault proxy; humans can open it directly.
+// The built page (portal/console.html) is produced by scripts/build-portal.js.
+app.get("/console", (_req, res) => {
+  const p = join(config.root, "portal", "console.html");
+  if (!existsSync(p)) {
+    return res.status(503).type("text/plain").send(
+      "Console not built yet. Run: node scripts/build-portal.js (see portal/README in the repo).",
+    );
+  }
+  res.type("html").send(readFileSync(p, "utf8"));
+});
+
+app.get("/api/v1/whoami", agentAuth, (req, res) => {
+  const account = accountForAgent(req.agent.address);
+  res.json({
+    agentAddress: req.agent.address,
+    bound: Boolean(account),
+    account: account ? { id: account.id, name: account.name } : null,
+  });
+});
+
+// Pairing: the agent presents the code it read off the console dashboard
+// after signing in through Agent Vault. The request itself is signed, and
+// the code is derived per (account, agent address), so a code only ever
+// binds the agent it was displayed for.
+app.post("/api/v1/pair", agentAuth, (req, res) => {
+  const account = bindAgent(req.body?.code, req.agent.address);
+  if (!account) {
+    return res.status(400).json({
+      error: "pairing_code_mismatch",
+      message: "That code does not match this agent address for any operator account. Sign in to the console through Agent Vault and read the code from the dashboard.",
+    });
+  }
+  return res.json({ bound: true, account: { id: account.id, name: account.name }, agentAddress: req.agent.address });
 });
 
 const BRIEF_DESCRIPTION =
   "FairGate Celo chain brief: live block, gas price and USDT supply for agent decision-making. " +
   `Builder code ${config.attributionCode}.`;
 
-app.get("/api/v1/brief", selfAuth, quotaOrPay(BRIEF_DESCRIPTION), async (req, res) => {
+app.get("/api/v1/brief", boundAgentAuth, quotaOrPay(BRIEF_DESCRIPTION), async (req, res) => {
   try {
     const [block, gasPrice, usdtSupply] = await Promise.all([
       publicClient.getBlockNumber(),
@@ -70,9 +112,9 @@ app.get("/api/v1/brief", selfAuth, quotaOrPay(BRIEF_DESCRIPTION), async (req, re
       },
       caller: {
         agentAddress: req.agent.address,
-        selfAgentId: req.agent.agentId,
-        humanNullifier: req.agent.nullifier,
-        agentsForThisHuman: req.agent.agentCount,
+        account: req.agent.account.id,
+        accountName: req.agent.account.name,
+        boundAgentsForAccount: agentsForAccount(req.agent.account.id).length,
       },
       billing: req.billing,
     });
@@ -91,5 +133,6 @@ app.get("/.well-known/agent-registration.json", (_req, res) => {
 app.listen(config.port, () => {
   console.log(`FairGate listening on :${config.port}`);
   console.log(`PayTo (service wallet): ${serviceAddress()}`);
-  console.log(`Attribution code: ${config.attributionCode}`);
+  console.log(`Console: ${config.consoleUrl}`);
+  console.log(`Attribution codes: ${[process.env.LOOPS_ATTRIBUTION_CODE, config.attributionCode].filter(Boolean).join(", ")}`);
 });

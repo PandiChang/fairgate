@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { config } from "./config.js";
 
 /**
- * FairGate's core policy state: free quota is keyed by the human's Self
- * nullifier — NOT by wallet address. One person can run many agent keys;
- * they all draw from the same daily free pool. That is the whole point of
- * gating with Self Agent ID instead of an address allowlist.
+ * FairGate's core policy state: free quota is keyed by the OPERATOR
+ * ACCOUNT — NOT by wallet address or agent key. One operator can run many
+ * agent keys (all bound to the same account through the Agent Vault
+ * console sign-in); they all draw from the same daily free pool. That is
+ * the whole point of binding agents to an account instead of handing out
+ * per-key quotas: minting a fresh key mints no new free calls.
  *
  * Persisted to data/quota.json so a restart does not reset anyone's quota.
  */
@@ -27,34 +29,34 @@ function save(db) {
   writeFileSync(storePath, JSON.stringify(db, null, 2));
 }
 
-function recordFor(db, nullifier) {
+function recordFor(db, accountKey) {
   const day = todayUtc();
-  const key = String(nullifier);
+  const key = String(accountKey);
   if (!db[key] || db[key].day !== day) db[key] = { day, freeUsed: 0, paidCount: 0, agents: {} };
   return db[key];
 }
 
-/** How many free calls this human has left today. */
-export function freeRemaining(nullifier) {
+/** How many free calls this operator account has left today. */
+export function freeRemaining(accountKey) {
   const db = load();
-  const rec = recordFor(db, nullifier);
-  return Math.max(0, config.freeQuotaPerHumanPerDay - rec.freeUsed);
+  const rec = recordFor(db, accountKey);
+  return Math.max(0, config.freeQuotaPerAccountPerDay - rec.freeUsed);
 }
 
-/** Consume one free call for this human (called only after a free serve). */
-export function consumeFree(nullifier, agentAddress) {
+/** Consume one free call for this account (called only after a free serve). */
+export function consumeFree(accountKey, agentAddress) {
   const db = load();
-  const rec = recordFor(db, nullifier);
+  const rec = recordFor(db, accountKey);
   rec.freeUsed += 1;
   if (agentAddress) rec.agents[agentAddress.toLowerCase()] = true;
   save(db);
-  return Math.max(0, config.freeQuotaPerHumanPerDay - rec.freeUsed);
+  return Math.max(0, config.freeQuotaPerAccountPerDay - rec.freeUsed);
 }
 
-/** Record a paid call for this human. */
-export function recordPaid(nullifier, agentAddress) {
+/** Record a paid call for this account. */
+export function recordPaid(accountKey, agentAddress) {
   const db = load();
-  const rec = recordFor(db, nullifier);
+  const rec = recordFor(db, accountKey);
   rec.paidCount += 1;
   if (agentAddress) rec.agents[agentAddress.toLowerCase()] = true;
   save(db);

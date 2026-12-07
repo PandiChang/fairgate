@@ -58,3 +58,51 @@
 - 已写入 work2/.env 的 LOOPS_ATTRIBUTION_CODE，实测 attributionCodes() = [celo_3ad97156523a, celo_9c664e72cc2b]，toDataSuffix 后缀解码双码齐全、分配码在首位。✓
 - 水龙头口径变更：两池须连钱包领、无填地址入口 → 并入号主欧易签名批次（活动钱包 0x111111…fefa 先领），我方两钱包靠该钱包转账注资，转账单已列入回报的同批清单（金额按两队共享 0.25 CELO / 0.10 USDT 定额压到最低需求）。
 - Self 注册：截至 12:26 未完成（号主未扫码），后台轮询在跑，会话 12:52 过期。
+
+## 第 3 轮 · 赛道变更核查：Track 3 放弃 → 改投 Track 2（2026-12-07 12:36–12:45 CST，当时记，先核实后动手）
+
+背景：号主无护照、Self 官方无替代证件，12:35 拍板「像他们一样做」——Track 3 正式放弃，FairGate 改投 Track 2（Agent Vault）。迎娣投的正是 Track 2+4。
+
+Track 2 硬要求（官方活动页 loops.house/agents-open-for-business + docs.agentvault.io，2026-12-07 12:36–12:40 CST 直读复核）：
+- 赛道定义原文："Agents that sign in, check out, and pay on regular websites with Agent Vault, without seeing the card or password, and pay onchain with x402."（1st $700 / 2nd $300，Self 团队评审；评分：集成质量 30% / 创新与价值 30% / 指名用户与真实任务 25% / 真实使用 15%。）
+- FAQ 原文："Do I need to spend real money on Agent Vault checkouts? Not on a card. **Signing in to a regular website through Agent Vault meets the track requirement**, so a card checkout is optional. … The x402 payment the track asks for can be a small per-request payment in stablecoins." → 硬要求 = ① 经 Agent Vault 登录一个普通网站（结账可选、不做）＋ ② 一笔链上 x402 小额稳定币付款。共同底座不变：ERC-8004 必注册、Celo 主网、公开仓、每笔计数交易带 tag、x402 卖家登记 PayTo。
+- Agent Vault 是什么（Self Labs 产品）：agent 经 MCP 接入——托管 MCP `https://mcp.agentvault.io/mcp`（streamable HTTP + OAuth，浏览器登录一次）或本地 MCP（dashboard 自助建 API key）。29 个工具（get_token_catalog / open_page / fill_login / observe_page / get_session_outcome 等）驱动 Agent Vault 代理内浏览器：agent 只拿 mock token，代理在填入瞬间换真值；登录只许填在该凭据登记的站点（URL 锁定）。
+- 门控核查：**无销售/审批门控，今天可拿**。官网自助 Free 档 $0（1 agent card、5 payments/月、凭据无限量、"No card required"）；账号在 app.agentvault.io 自助注册；API key 在 dashboard（Vault → API keys → New key）自助建、只显示一次。人工步骤只有三样（均为 dashboard 自助、列顶层清单）：建账号、把我方演示控制台的登录凭据存入 vault、在 Connected apps 给连接授权（或给 API key 划权限）。
+- 集成路线决定：走**托管 MCP（HTTPS + OAuth）+ 我方自写 MCP 客户端**，不在本机下载/运行 Agent Vault 的本地包——其一托管路线是官方正路、其二避免在本机执行第三方分发包。OAuth 登录属浏览器步骤，列顶层清单。
+- 改造方针：FairGate 保留 x402 收款与 ERC-8004；准入机制由 Self 证明换成「经 Agent Vault 登录控制台换得的账户会话绑定」——买方 agent 先经 vault 代理登录 FairGate 操作员控制台（全程只见 mock token），控制台给一次性配对码，agent 凭码 + 签名把自己的 ERC-8004 地址绑到操作员账户；免费配额按**账户**计（不是按 key），超额 x402 按次付费、结算进服务方 vault 钱包（PayTo）。Self 代码摘除（gate 不再读 Self 注册表、删 register-self.js、去 @selfxyz/agent-sdk 依赖）。
+- 与迎娣 Payguard 的差异守则：她是**买方侧付款审批政策守卫**（agent 付款过政策闸 + Altana 变体）；我方是**卖方侧按次付费服务网关**（卖 API 的人收钱：vault 登录绑定 + 按账户配额 + x402 收款结算）。市场侧别、流程、文案均不同，不雷同。
+
+Track 4（Altana）顺带核（一句话）：docs.altana.network 公开、TypeScript SDK 走 npm（@altananetwork/sdk）、有 private-key wallet 快速上手（后端/自治 agent 用）、未见 API key 申请或审批门控——**接口公开自助可拿，但本次不投入**（时间全压 Track 2；且其文档默认链为 BNB Chain，Celo 适配需另核）。标：可拿、不投。
+
+资金/签名清单（按 Track 2 实际需要重列，取代已冻结的 Track 3 三笔；金额已压最低，详见本轮回报）：agent 钱包需 USDT 0.03（付费演示 1–2 笔 $0.01＋余量）+ CELO 0.02（ERC-8004 注册 gas）；service 钱包需 CELO 0.03（x402 结算 gas）。Self 扫码步骤**取消**（Track 2 不需要）。
+
+## 第 4 轮 · Track 2 改造实施 + 完整性自查（2026-12-07 12:47–13:02 CST，当时记）
+
+改造内容（按第 3 轮方针）：
+- **先抓到一个资金级坑**：原买方 agent 地址 0x415F…110c 的私钥只存在于 Self wallet-free 会话里、须扫码完成后才能 exportKey——扫码没发生、会话已过期，**该地址私钥不可控**。已弃用，新买方 agent 由 gen-wallets 自生成（0x2052556bb02D9f363e06EE8A4Eb8443E3f74d380，密钥 .keys/agent.key 管线自持）；另生成同账户第二 key 0x6b8e29814de946F3e3Af7F385691764646F9021C 供「双 key 共享池」演示。**注资清单必须用新地址，旧 0x415F 一分不能打。**
+- 新模块：src/auth.js（EIP-191 请求签名 + ±300s 窗口 + 签名级重放守卫）、src/pairing.js（配对码派生 sha256(secret|account|agent) + 绑定账本）、src/vault.js（Agent Vault 托管 MCP 客户端：自写 JSON-RPC/streamable-HTTP，initialize 握手、SSE 解析、session 句柄捕获复用、get_token_catalog→open_page→fill_login→click→get_session_outcome→snapshot_page 读码→close_session；token 目录解析对「JSON 后跟 session 行」做了容错）。
+- 改：gate.js（准入 = 签名 → 账户绑定 → 账户配额 → x402；未绑定 403 带指引）、quota.js（键由 nullifier 改账户）、server.js（新文案 + /api/v1/pair + /api/v1/whoami + /console）、agent-client.js（vault 登录→配对→免费→付费全流程；无 vault token 时支持 PAIRING_CODE 人工通道）、config.js（去 Self 项、加 console/vault/pairing 配置）、check-agent.js / register-8004.js（去 Self 文案）、gen-wallets.js（兼生成 agent key）。
+- 删：scripts/register-self.js、@selfxyz/agent-sdk 依赖（npm 已 prune 9 包）；grep 全仓 src/scripts/portal/package.json 无 selfxyz/selfRegistry/nullifier 残留。
+- portal/：console.template.html（#username/#password/#login-submit/#login-error/#pairing-code 固定锚点与 vault 工具对齐）+ build-portal.js（live 配置走 .keys/portal.config.json 随机密码+secret、已 gitignore；仓库只带 example 假值）+ console.html 已入 .gitignore（git check-ignore 实证）。
+- 安全路线说明：改造期间一份第三方分发包的安全检查未通过，**未下载执行/未安装任何 Agent Vault 本地包**；集成改走官方托管 MCP（HTTPS+OAuth），我方只写客户端代码——与第 3 轮决定一致且更干净。
+- 测试：npm test **10/10**（原测试语义等价迁移 + 新增签名/重放、同秒双签、配对绑定、账户配额、vault 客户端假传输全流程、目录解析容错）。
+- 本机冒烟（真链读）：pair 200 → brief 免费 3 笔（剩余 2/1/0）→ 第 4 笔 402 → x402 验付走到真链余额检查、因 agent 未注资正确拒 `insufficient USDT balance`（预期内，注资后即通）。
+
+发现并已修：
+- 冒烟首轮撞上 12:21 起的**旧版服务进程**还占着 8402（返回旧 /policy 形状）——已 kill；教训：起服务前先查端口占用。
+- **同秒重放误杀**：首轮冒烟中 pair 后紧跟的 whoami 被判 replay——旧签名消息只有秒级时间戳，同秒同路径两请求签名必然相同。已修：签名消息加每请求随机 nonce（x-agent-nonce），并加同秒双签回归测试。
+
+## 第 5 轮 · 换角度边缘探针（HTTP 层实测，2026-12-07 13:03–13:06 CST，当时记）
+
+专攻公开样例不覆盖的路径，本地起服务实测：
+- 无签名 brief → **401** agent_authentication_failed ✓
+- 已签名未绑定（陌生 key）brief → **403** agent_not_bound ✓
+- 错误配对码 pair → **400** pairing_code_mismatch ✓；配对码按 (账户, agent) 派生，A 的码绑不了 B（单测已证、HTTP 层用两把真 key 复证）✓
+- **核心主张实测**：两把不同 key 先后绑同一账户 chenwei，交替调用——免费池跨 key 共享（剩余 2→1→0），第 4 笔无论哪把 key 都是 **402** ✓（产品卖点成立，非文案空话）
+- /console → HTTP 200，构建页锚点齐全 ✓；运行态文件（quota/bindings/replay）探针后已清零，live 跑从未绑定/满额度开始 ✓
+- x402 超额/过期/错 payTo 的链下拒绝路径沿用原单测 ✓；结算真链路只差注资（余额检查已实证会读真链）。
+
+残余风险（如实记）：
+- vault.js 的工具参数形状按官方 tool reference 写成，**真托管 MCP 的实跑未做**（缺 OAuth token，属顶层浏览器步骤）；首跑若某工具参数对不上，按报错微调客户端即可，准入/配额/支付三段与 vault 解耦、不受影响。
+- 控制台为演示级静态页：配对 secret 在构建页内（live 值只在 gitignore 的构建产物里），生产应把派生放服务端——README 已如实标注。
+- ERC-8004 注册、vault 真登录、x402 真结算三件链上/外部实证待注资与顶层步骤齐后跑，证据回填本文件。

@@ -34,7 +34,6 @@ export const config = {
   usdtDomainVersion: "1",
 
   // Registries (Celo mainnet)
-  selfRegistry: "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
   erc8004Identity: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
 
   // ERC-8021 attribution codes for this app. `attributionCode` is our
@@ -45,10 +44,28 @@ export const config = {
   attributionCode: "celo_9c664e72cc2b",
   repoSlug: "pandichang/fairgate",
 
-  // Gate policy
-  freeQuotaPerHumanPerDay: Number(process.env.FREE_QUOTA || 3),
+  // Gate policy: the free quota belongs to the OPERATOR ACCOUNT (bound via
+  // the Agent Vault console sign-in), never to an individual agent key.
+  freeQuotaPerAccountPerDay: Number(process.env.FREE_QUOTA || 3),
   priceUsdtBaseUnits: process.env.PRICE_USDT || "10000", // $0.01
-  minAge: 18,
+
+  // Operator console (the "regular website" the buyer agent signs in to
+  // through Agent Vault). Must be a PUBLIC https URL for the vault proxy
+  // browser to reach it — loopback/private addresses are refused by design.
+  consoleUrl: process.env.CONSOLE_URL || `http://localhost:${process.env.PORT || 8402}/console`,
+
+  // Pairing: the console shows a code derived from this secret + account +
+  // agent address; the API verifies the same derivation server-side. The
+  // live secret lives in .keys/portal.config.json (gitignored); the demo
+  // config committed to the repo uses published throwaway values.
+  pairingSecret: keyFrom("PORTAL_PAIRING_SECRET", join(root, ".keys", "portal.secret")),
+
+  // Agent Vault hosted MCP (streamable HTTP). Auth is an OAuth access token
+  // from the one-time browser sign-in (or a dashboard API key used as the
+  // bearer, per the vault's API-keys page). We run NO Agent Vault code
+  // locally: this client speaks JSON-RPC to the hosted server directly.
+  vaultMcpUrl: process.env.AGENTVAULT_MCP_URL || "https://mcp.agentvault.io/mcp",
+  vaultAccessToken: process.env.AGENTVAULT_ACCESS_TOKEN || process.env.AGENTVAULT_API_KEY || null,
 
   // Keys (never commit; .keys/ is gitignored)
   servicePrivateKey: keyFrom("SERVICE_PRIVATE_KEY", join(root, ".keys", "service.key")),
